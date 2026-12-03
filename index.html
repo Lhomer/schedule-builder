@@ -388,7 +388,7 @@ try {
 (function () {
 'use strict';
 
-const APP_VERSION = '1.5.18';
+const APP_VERSION = '1.5.19';
 const LS_KEY = 'pgy3-schedule-builder.v1';
 const LS_SNAP = 'pgy3-schedule-builder.snapshots.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -1405,10 +1405,10 @@ function viewData() {
   return SYNC.card() + `\x3Cdiv class="card"\x3E\x3Ch2\x3ESave \x26 restore\x3C\/h2\x3E\x3Cp\x3E${SYNC.available ? 'Your data is saved automatically to \x3Cb\x3Eyour Google Drive\x3C\/b\x3E (folder \u201CSchedule Builder\u201D, sheet \u201CSchedule Builder Data\u201D) and cached in this browser so it keeps working offline. Use \x3Cb\x3ESave JSON\x3C\/b\x3E for an extra file copy, or to bring in data from the offline version of this tool.' : 'Everything is stored only in this browser (localStorage) on this device. Use \x3Cb\x3ESave JSON\x3C\/b\x3E regularly to keep a file copy (and to move data between laptop and phone).'}\x3C\/p\x3E
   \x3Cdiv class="row"\x3E\x3Cbutton class="pri" data-act="saveJson"\x3ESave JSON file\x3C\/button\x3E\x3Cbutton data-act="loadJson"\x3ELoad JSON file\u2026\x3C\/button\x3E\x3Cbutton data-act="snapNow"\x3ETake snapshot now\x3C\/button\x3E\x3C\/div\x3E
   \x3Ch3\x3EAutomatic snapshots in this browser (last ${snaps.length})\x3C\/h3\x3E${snaps.length ? `\x3Ctable class="grid"\x3E\x3Cthead\x3E\x3Ctr\x3E\x3Cth\x3ETaken\x3C\/th\x3E\x3Cth\x3ELabel\x3C\/th\x3E\x3Cth\x3E\x3C\/th\x3E\x3C\/tr\x3E\x3C\/thead\x3E\x3Ctbody\x3E${snaps.map((s, i) => `\x3Ctr\x3E\x3Ctd\x3E${esc(s.at)}\x3C\/td\x3E\x3Ctd\x3E${esc(s.label)}\x3C\/td\x3E\x3Ctd\x3E\x3Cbutton class="sm" data-act="snapRestore" data-i="${i}"\x3ERestore\x3C\/button\x3E\x3C\/td\x3E\x3C\/tr\x3E`).join('')}\x3C\/tbody\x3E\x3C\/table\x3E` : '\x3Cp class="mut"\x3ENone yet.\x3C\/p\x3E'}${SYNC.driveSnapsHtml()}\x3C\/div\x3E
-  \x3Cdiv class="card"\x3E\x3Ch2\x3ESources used for the imported Block 5 draft\x3C\/h2\x3E\x3Cul\x3E${[SRC.call, SRC.week, SRC.roster].map(s => `\x3Cli\x3E\x3Ca href="${esc(s.link)}" target="_blank" rel="noopener noreferrer"\x3E${esc(s.name)}\x3C\/a\x3E \u2014 ${esc(s.folder)}, Drive modified ${esc(s.modified)} (read-only)\x3C\/li\x3E`).join('')}\x3Cli\x3E${esc(SRC.brief.name)} \u2014 approval status of recorded leave.\x3C\/li\x3E\x3C\/ul\x3E
+  ${SRC.call && SRC.call.name ? `\x3Cdiv class="card"\x3E\x3Ch2\x3ESources used for the imported Block 5 draft\x3C\/h2\x3E\x3Cul\x3E${[SRC.call, SRC.week, SRC.roster].map(s => `\x3Cli\x3E\x3Ca href="${esc(s.link)}" target="_blank" rel="noopener noreferrer"\x3E${esc(s.name)}\x3C\/a\x3E \u2014 ${esc(s.folder)}, Drive modified ${esc(s.modified)} (read-only)\x3C\/li\x3E`).join('')}\x3Cli\x3E${esc(SRC.brief.name)} \u2014 approval status of recorded leave.\x3C\/li\x3E\x3C\/ul\x3E
   \x3Cp class="small mut"\x3EImported items are marked \u201Cfrom source\u201D. Editing one keeps the source value (shown as \u201Cedited\u201D, restorable). Re-adding the import never overwrites items you changed.\x3C\/p\x3E
-  \x3Cdiv class="row"\x3E\x3Cbutton data-act="reimport"\x3ERe-add Block 5 import (only missing items)\x3C\/button\x3E\x3Cbutton class="danger" data-act="wipe"\x3E${SYNC.available ? 'Erase all data (this browser and the Drive copy)\u2026' : 'Erase all data in this browser\u2026'}\x3C\/button\x3E\x3C\/div\x3E\x3C\/div\x3E
-  \x3Cdiv class="card small mut"\x3ESchedule Builder v${APP_VERSION}. ${SYNC.available ? 'Private Apps Script web app: the page loads nothing from other sites and talks only to your own Apps Script project, which can reach only the files it created in your Drive. No analytics. Links open only when you tap them.' : 'No network access: a Content-Security-Policy blocks all connections; links open only when you click them.'} Export log is under \u201CPrint \/ Export PDF\u201D.\x3C\/div\x3E`;
+  \x3Cdiv class="row"\x3E\x3Cbutton data-act="reimport"\x3ERe-add Block 5 import (only missing items)\x3C\/button\x3E\x3C\/div\x3E\x3C\/div\x3E` : `\x3Cdiv class="card"\x3E\x3Cdiv class="row"\x3E\x3Cbutton class="danger" data-act="wipe"\x3E${SYNC.available ? 'Erase all data (this browser and the Drive copy)\u2026' : 'Erase all data in this browser\u2026'}\x3C\/button\x3E\x3C\/div\x3E\x3C\/div\x3E`}
+  \x3Cdiv class="card small mut"\x3ESchedule Builder v${APP_VERSION}. ${SYNC.useApi() ? 'Standalone app: schedule data is loaded over a private, token-authenticated channel to the same Drive copy as the other website. The public site files hold no roster or schedule data. No analytics.' : (SYNC.available ? 'Private Apps Script web app: the page loads nothing from other sites and talks only to your own Apps Script project, which can reach only the files it created in your Drive. No analytics. Links open only when you tap them.' : 'This copy can work offline from a JSON file; connect with an access token on the Data tab to live-sync the Drive copy.')} Export log is under \u201CPrint \/ Export PDF\u201D.\x3C\/div\x3E`;
 }
 
 function svcSiteCard() {
@@ -3436,9 +3436,15 @@ function domToPdf(pages, meta = {}) {
 
 const LS_SYNC = 'pgy3-schedule-builder.sync.v1';
 const LS_DEV = 'pgy3-schedule-builder.device.v1';
+const LS_TOKEN = 'pgy3-schedule-builder.pwaToken.v1';
+const PWA_API = 'https://script.google.com/macros/s/AKfycbxTovW8WgH7gpkv8eV_W6R3jXXnd4s0kd_IMu-VB5DUrgN1xhJXPXFV-qZj67ipFc3r/exec';
 const SYNC = (() => {
   const gas = () => typeof google !== 'undefined' && google.script && google.script.run;
-  const available = !!gas();
+  const getToken = () => { try { return localStorage.getItem(LS_TOKEN) || ''; } catch (e) { return ''; } };
+  const setTokenVal = tok => { try { const s = String(tok || '').trim(); if (s) localStorage.setItem(LS_TOKEN, s); else localStorage.removeItem(LS_TOKEN); } catch (e) {   } };
+  const useApi = () => !gas() && !!PWA_API && PWA_API.indexOf('__PWA') < 0;
+  let available = !!gas() || (useApi() && !!getToken());
+  let eventsBound = false;
   const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
   const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {   } };
   const st = Object.assign({ rev: 0, syncedHash: '', localHash: '', localChangedAt: 0, lastSyncAt: 0, lastMeta: null, pendingSnapIds: [] }, rd(LS_SYNC, {}));
@@ -3476,10 +3482,139 @@ const SYNC = (() => {
   function dismissBanner() { const b = $('#syncBanner'); if (b) { b.hidden = true; b.innerHTML = ''; } }
 
   const TIMEOUT_MS = 15000;
+  function isShellState(o) {
+    if (!o) return true;
+    const hasRes = (o.residents || []).some(r => r && r.name);
+    const hasBlk = (o.blocks || []).some(b => b && (b.assignments || []).some(a => a && !a.deleted));
+    const hasWk = (o.weeks || []).some(w => w && (w.entries || []).some(a => a && !a.deleted));
+    const hasLeave = (o.leaves || []).length > 0;
+    const hasStu = (o.students || []).length > 0;
+    return !hasRes && !hasBlk && !hasWk && !hasLeave && !hasStu;
+  }
+  function bindEvents() {
+    if (eventsBound) return;
+    eventsBound = true;
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (booted && dirty()) push(); } else check(); });
+    window.addEventListener('focus', () => check());
+    window.addEventListener('online', () => { retryDelay = 15000; kick(); });
+    window.addEventListener('offline', () => setStatus('offline', 'Offline – saved locally'));
+    setInterval(() => { if (!document.hidden) check(); }, 90000);
+  }
+  function jsonpCall(params, ms) {
+    return new Promise((res, rej) => {
+      const cb = '_sb' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const u = new URL(PWA_API);
+      Object.keys(params).forEach(k => { if (params[k] != null && params[k] !== '') u.searchParams.set(k, params[k]); });
+      u.searchParams.set('token', getToken());
+      u.searchParams.set('callback', cb);
+      const s = document.createElement('script');
+      let finished = false;
+      const cleanup = () => { if (finished) return; finished = true; clearTimeout(timer); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); };
+      const timer = setTimeout(() => { cleanup(); const e = new Error('Drive did not answer within ' + Math.round(ms / 1000) + ' s'); e.timeout = true; rej(e); }, ms);
+      window[cb] = data => { cleanup(); if (data && data.ok === false) rej(new Error(data.error || 'request failed')); else res(data); };
+      s.onerror = () => { cleanup(); rej(new Error('Network error talking to the schedule API')); };
+      s.src = u.toString();
+      document.head.appendChild(s);
+    });
+  }
+  function formCall(params, ms) {
+    return new Promise((res, rej) => {
+      const rid = 'r' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const iframe = document.createElement('iframe');
+      iframe.name = 'sbapi_' + rid;
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;left:-9999px;border:0';
+      const form = document.createElement('form');
+      form.method = 'POST'; form.action = PWA_API; form.target = iframe.name; form.acceptCharset = 'UTF-8'; form.style.display = 'none';
+      const fields = Object.assign({}, params, { token: getToken(), origin: location.origin, via: 'iframe', rid: rid });
+      Object.keys(fields).forEach(k => {
+        const inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = k;
+        const v = fields[k];
+        inp.value = (v == null) ? '' : (typeof v === 'string' ? v : JSON.stringify(v));
+        form.appendChild(inp);
+      });
+      let finished = false;
+      const cleanup = () => { if (finished) return; finished = true; clearTimeout(timer); window.removeEventListener('message', onMsg); iframe.remove(); form.remove(); };
+      const timer = setTimeout(() => { cleanup(); const e = new Error('Drive did not answer within ' + Math.round(ms / 1000) + ' s'); e.timeout = true; rej(e); }, ms);
+      function onMsg(ev) {
+        const o = ev.origin || '';
+        if (o !== 'https://script.google.com' && !/\.googleusercontent\.com$/.test(o)) return;
+        const data = ev.data;
+        if (!data || typeof data !== 'object') return;
+        cleanup();
+        if (data.ok === false) rej(new Error(data.error || 'request failed')); else res(data);
+      }
+      window.addEventListener('message', onMsg);
+      document.body.appendChild(iframe);
+      document.body.appendChild(form);
+      form.submit();
+    });
+  }
+  function fieldsFor(fn, arg) {
+    if (fn === 'sbLoad') return { action: 'state' };
+    if (fn === 'sbGetMeta') return { action: 'meta' };
+    if (fn === 'sbGetSnapshot') return { action: 'snapshot', snapId: arg };
+    if (fn === 'sbSave') {
+      const a = arg || {};
+      return { action: 'save', stateJson: a.stateJson, baseRev: a.baseRev, deviceId: a.deviceId, deviceLabel: a.deviceLabel, changedAt: a.changedAt, snaps: JSON.stringify(a.snaps || []) };
+    }
+    if (fn === 'sbPushSnapshots') return { action: 'snaps', snaps: JSON.stringify(arg || []) };
+    return null;
+  }
+  function fetchCall(fn, arg, ms) {
+    const fields = Object.assign({}, fieldsFor(fn, arg), { token: getToken() });
+    const isPost = fn === 'sbSave' || fn === 'sbPushSnapshots';
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms);
+    const opts = { method: isPost ? 'POST' : 'GET', credentials: 'omit', redirect: 'follow', signal: ctrl && ctrl.signal };
+    let url = PWA_API;
+    if (isPost) {
+      opts.headers = { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' };
+      opts.body = new URLSearchParams(Object.keys(fields).map(k => [k, fields[k] == null ? '' : String(fields[k])]));
+    } else {
+      const u = new URL(PWA_API);
+      Object.keys(fields).forEach(k => { if (fields[k] != null && fields[k] !== '') u.searchParams.set(k, fields[k]); });
+      url = u.toString();
+    }
+    return fetch(url, opts).then(r => r.text()).then(text => {
+      clearTimeout(timer);
+      const data = JSON.parse(text);
+      if (data && data.ok === false) throw new Error(data.error || 'request failed');
+      return data;
+    }, e => { clearTimeout(timer); throw e; });
+  }
+  function fallbackCall(fn, arg, ms) {
+    if (fn === 'sbLoad') return jsonpCall({ action: 'state' }, ms);
+    if (fn === 'sbGetMeta') return jsonpCall({ action: 'meta' }, ms);
+    if (fn === 'sbGetSnapshot') return jsonpCall({ action: 'snapshot', snapId: arg }, ms);
+    if (fn === 'sbSave') {
+      const a = arg || {};
+      return formCall({ action: 'save', stateJson: a.stateJson, baseRev: a.baseRev, deviceId: a.deviceId, deviceLabel: a.deviceLabel, changedAt: a.changedAt, snaps: JSON.stringify(a.snaps || []) }, ms);
+    }
+    if (fn === 'sbPushSnapshots') return formCall({ action: 'snaps', snaps: JSON.stringify(arg || []) }, ms);
+    return Promise.reject(new Error('Unknown API call ' + fn));
+  }
+  function apiCall(fn, arg, ms) {
+    if (!getToken()) return Promise.reject(new Error('Enter the access token on the Data tab to sync'));
+    if (fn === 'sbDiag' || fn === 'sbSavePdf' || fn === 'sbClientLog' || fn === 'sbAuthStatus') return Promise.reject(new Error(fn + ' is only in the Apps Script app'));
+    if (!fieldsFor(fn, arg)) return Promise.reject(new Error('Unknown API call ' + fn));
+    return fetchCall(fn, arg, ms).catch(e => {
+      if (e && e.name === 'AbortError') throw e;
+      return fallbackCall(fn, arg, ms);
+    });
+  }
   function call(fn, arg, opts = {}) {
     return new Promise((res, rej) => {
-      if (!gas()) return rej(new Error('Not running in Apps Script'));
       if (navigator.onLine === false) return rej(new Error('offline'));
+      if (!gas() && useApi()) {
+        const ms = opts.timeout || 60000;
+        let done = false;
+        const timer = setTimeout(() => { if (done) return; done = true; const e = new Error('Drive did not answer within ' + Math.round(ms / 1000) + ' s (server call ' + fn + ')'); e.timeout = true; rej(e); }, ms + 1000);
+        apiCall(fn, arg, ms).then(r => { if (done) { if (opts.onLate) { try { opts.onLate(r); } catch (e) { showErr('Late Drive answer could not be applied', e); } } return; } done = true; clearTimeout(timer); if (r && r.ok === false) rej(new Error(r.error || (fn + ' failed'))); else res(r); }, e => { if (done) return; done = true; clearTimeout(timer); rej(e instanceof Error ? e : new Error(msg(e))); });
+        return;
+      }
+      if (!gas()) return rej(new Error('Not running in Apps Script'));
       let done = false;
       const ms = opts.timeout || TIMEOUT_MS;
       const timer = setTimeout(() => { if (done) return; done = true; const e = new Error(`Drive did not answer within ${Math.round(ms / 1000)} s (server call ${fn})`); e.timeout = true; rej(e); }, ms);
@@ -3527,6 +3662,7 @@ const SYNC = (() => {
     clearTimeout(pushTimer); clearTimeout(snapPushTimer); snapPushTimer = null;
     if (!available || !booted) return;
     if (inflight) { pushTimer = setTimeout(push, 800); return; }
+    if (isShellState(S)) { setStatus('ok', 'Loaded an empty local copy – waiting for Drive'); return; }
     const isDirty = dirty();
     if (!isDirty && !pendingSnaps.length) { showSynced(); return; }
     inflight = true;
@@ -3580,7 +3716,7 @@ const SYNC = (() => {
 
   function reconcile(r) {
     links = r.links || {}; serverSnaps = r.snaps || [];
-    const meta = r.meta, pristine = bootHow === 'seeded' && contentHash(S) === seedHash;
+    const meta = r.meta, pristine = isShellState(S) || (bootHow === 'seeded' && contentHash(S) === seedHash);
     if (!meta || r.state == null) {
       if (pristine) toast('Block 5 draft imported from source files (marked as imported)');
       st.rev = 0; st.syncedHash = ''; persist(); push(); return;
@@ -3638,12 +3774,17 @@ const SYNC = (() => {
   }
 
   function card() {
+    if (useApi() && !getToken()) {
+      return `\x3Cdiv class="card" id="syncCard"\x3E\x3Ch2\x3EConnect to your schedule\x3C\/h2\x3E
+      \x3Cp\x3EThis app starts empty until you connect it to the same schedule used by the other website. Paste the access token once. It is stored only on this device, not in the public website files.\x3C\/p\x3E
+      \x3Cdiv class="row"\x3E\x3Clabel\x3EAccess token \x3Cinput id="pwaToken" type="password" autocomplete="off" spellcheck="false" style="width:min(100%,28em)"\x3E\x3C\/label\x3E\x3Cbutton class="pri" data-act="pwaConnect"\x3EConnect\x3C\/button\x3E\x3C\/div\x3E\x3C\/div\x3E`;
+    }
     if (!available) return '';
     const m = st.lastMeta;
     return `\x3Cdiv class="card" id="syncCard"\x3E\x3Ch2\x3EGoogle Drive sync\x3C\/h2\x3E
     \x3Cp\x3EStatus: \x3Cb\x3E${esc(($('#savedAt') || {}).textContent || '')}\x3C\/b\x3E${phase === 'error' || phase === 'offline' ? ` \x3Cspan class="small mut"\x3E${esc(lastErr)}\x3C\/span\x3E` : ''}\x3Cbr\x3E
     \x3Cspan class="small"\x3EThis device has Drive \x3Cb\x3Erev${st.rev}\x3C\/b\x3E${m ? ` (saved ${esc(m.at || '')} on ${esc(m.deviceLabel || '?')})` : ''}${dirty() ? ' \u00B7 \x3Cb\x3Echanges not yet in Drive\x3C\/b\x3E (kept in this browser)' : ''}${pendingSnaps.length ? ` \u00B7 ${pendingSnaps.length} snapshot(s) waiting to upload` : ''}.\x3C\/span\x3E\x3C\/p\x3E
-    \x3Cdiv class="row"\x3E\x3Clabel\x3EThis device\u2019s name \x3Cinput data-chg="devLabel" value="${esc(dev.label)}" style="width:170px"\x3E\x3C\/label\x3E\x3Cbutton data-act="syncNow"\x3ESync now\x3C\/button\x3E\x3Cbutton data-act="driveDiag"\x3ERun Drive diagnostics\x3C\/button\x3E${links.folder ? `\x3Ca class="btnlink" href="${esc(links.folder)}" target="_blank" rel="noopener noreferrer"\x3EOpen \u201CSchedule Builder\u201D folder in Drive\x3C\/a\x3E` : ''}\x3C\/div\x3E
+    \x3Cdiv class="row"\x3E\x3Clabel\x3EThis device\u2019s name \x3Cinput data-chg="devLabel" value="${esc(dev.label)}" style="width:170px"\x3E\x3C\/label\x3E\x3Cbutton data-act="syncNow"\x3ESync now\x3C\/button\x3E${useApi() ? `\x3Cbutton data-act="pwaDisconnect"\x3EDisconnect this device\x3C\/button\x3E` : ''}\x3Cbutton data-act="driveDiag"\x3ERun Drive diagnostics\x3C\/button\x3E${links.folder ? `\x3Ca class="btnlink" href="${esc(links.folder)}" target="_blank" rel="noopener noreferrer"\x3EOpen \u201CSchedule Builder\u201D folder in Drive\x3C\/a\x3E` : ''}\x3C\/div\x3E
     \x3Cp class="small mut"\x3EEvery change is saved in this browser at once and to your Drive about a second later. When you open the app, or come back to it, the newer of the Drive copy and this browser\u2019s copy is used and the other is kept as a snapshot. If two devices edit at the same time the last save wins, the overwritten version is kept as a Drive snapshot, and you get a warning. The app can only see files it created itself (Google \u201Cdrive.file\u201D permission) \u2014 it cannot open your other Drive folders.\x3C\/p\x3E\x3C\/div\x3E`;
   }
   function driveSnapsHtml() {
@@ -3671,14 +3812,27 @@ const SYNC = (() => {
   function syncNow() { retryDelay = 15000; if (!available) return; toast('Checking Drive\u2026'); kick(); }
   function setDeviceLabel(v) { v = String(v || '').trim().slice(0, 40); if (v) { dev.label = v; wr(LS_DEV, dev); } }
 
-  if (available) {
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (booted && dirty()) push(); } else check(); });
-    window.addEventListener('focus', () => check());
-    window.addEventListener('online', () => { retryDelay = 15000; kick(); });
-    window.addEventListener('offline', () => setStatus('offline', 'Offline \u2013 saved locally'));
-    setInterval(() => { if (!document.hidden) check(); }, 90000);
+  function connect(token) {
+    token = String(token || '').trim();
+    if (token.length < 16) { toast('That token looks too short'); return; }
+    setTokenVal(token);
+    available = true;
+    bindEvents();
+    retryDelay = 15000; lastErr = ''; booted = false; booting = false;
+    toast('Connecting\u2026');
+    boot(isShellState(S) ? 'seeded' : (bootHow || 'loaded'));
+    render();
   }
-  return { available, call, boot, changed, queueSnap, push, check, card, driveSnapsHtml, restoreDriveSnap, savePdf, syncNow, diag, showErr, setDeviceLabel, dismissBanner, contentHash,
+  function disconnect() {
+    setTokenVal('');
+    available = !!gas();
+    booted = !useApi();
+    setStatus('offline', 'Disconnected \u2013 saved locally');
+    toast('This device will no longer sync until you connect again');
+    render();
+  }
+  if (available) bindEvents();
+  return { get available() { return available; }, useApi, call, boot, changed, queueSnap, push, check, card, driveSnapsHtml, restoreDriveSnap, savePdf, syncNow, diag, showErr, setDeviceLabel, dismissBanner, contentHash, connect, disconnect, getToken,
     deviceLabel: () => dev.label, debug: () => ({ ...st, phase, booted, inflight, pending: pendingSnaps.length, serverSnaps, lastErr }) };
 })();
 
@@ -3879,7 +4033,9 @@ const ACT = {
   syncNow: () => SYNC.syncNow(),
   driveDiag: () => SYNC.diag(),
   driveSnapRestore: el => SYNC.restoreDriveSnap(el.dataset.id),
-  dismissBanner: () => SYNC.dismissBanner()
+  dismissBanner: () => SYNC.dismissBanner(),
+  pwaConnect: () => { const el = $('#pwaToken'); SYNC.connect(el && el.value); return 'nocommit'; },
+  pwaDisconnect: () => { if (confirm('Stop syncing this device? The schedule already on the device stays here. You can paste the token again later.')) SYNC.disconnect(); return 'nocommit'; }
 };
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]'); if (!el) { if (ev.target.id === 'modal') closeModal(); return; }
@@ -3976,7 +4132,7 @@ let how = 'seeded';
 try { how = load(); } catch (e) { showFatal('Reading the copy saved in this browser failed (starting from an empty schedule)', e); S = emptyState(); block5Import(S); normalize(S); how = 'seeded'; }
 try { save(); } catch (e) { showFatal('Saving to this browser failed', e); }
 try { render(); } catch (e) { showFatal('Drawing the schedule failed', e); }
-if (how === 'seeded' && !SYNC.available) toast('Block 5 draft imported from source files (marked as imported)');
+if (how === 'seeded' && !SYNC.available) toast(SYNC.useApi() ? 'Starting empty \u2014 connect on the Data tab to load your schedule' : 'Starting with an empty schedule');
 try { SYNC.boot(how); } catch (e) { showFatal('Starting Drive sync failed', e); }
 window.__app = { get S() { return S; }, computeWarnings, blockCounts, doExportPdf, fitPages, render, SYNC };
 window.__app.people = PEOPLE;

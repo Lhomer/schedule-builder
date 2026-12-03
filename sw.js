@@ -1,5 +1,5 @@
 /* Schedule Builder PWA shell — caches the app shell only, never schedule data. */
-const CACHE = 'sb-shell-v1518';
+const CACHE = 'sb-shell-v1519';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
