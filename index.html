@@ -388,7 +388,7 @@ try {
 (function () {
 'use strict';
 
-const APP_VERSION = '1.5.21';
+const APP_VERSION = '1.5.22';
 const LS_KEY = 'pgy3-schedule-builder.v1';
 const LS_SNAP = 'pgy3-schedule-builder.snapshots.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -3420,10 +3420,26 @@ function doExportDrive() {
     const made = (r.made || []).length ? ` New folder(s) created: ${esc(r.made.join(', '))}.` : '';
     const body = !r.final ? `\x3Cp\x3E\x3Cb\x3E${esc(r.name)}\x3C\/b\x3E was created as a new file in \x3Ci\x3EMy Drive \u203A Schedule Builder \u203A Exports\x3C\/i\x3E.${r.renamed ? ' A file with the requested name already existed there, so a number was added \u2014 nothing was overwritten.' : ''}\x3C\/p\x3E`
       : !r.staged ? `\x3Cp\x3E\x3Cb\x3E${esc(r.name)}\x3C\/b\x3E was filed in \x3Ci\x3E${esc(where)}\x3C\/i\x3E.${made}${r.renamed ? ' A file with that name was already there, so a number was added \u2014 your file was not touched.' : ''}\x3C\/p\x3E`
-      : `\x3Cp\x3E\x3Cb\x3E${esc(r.name)}\x3C\/b\x3E is saved in \x3Ci\x3E${esc(where)}\x3C\/i\x3E.\x3C\/p\x3E\x3Cp class="small" style="color:var(--warn)"\x3EGoogle did not let the app add it to \x3Ci\x3E${esc(r.dest)}\x3C\/i\x3E (the app may only create files in folders it made itself: \u201C${esc(r.why)}\u201D). Nothing of yours was changed. To file it there: ask your assistant to \u201Ccopy my staged finals into Block Schedules\u201D (it copies the PDF into ${esc(r.dest)}, creating the folder if needed, and never moves or replaces anything), or drag it there yourself in Drive.\x3C\/p\x3E`;
-    openModal(`\x3Ch2\x3E${r.final ? (r.staged ? 'FINAL saved \u2014 not yet in Block Schedules' : 'FINAL filed in Block Schedules') : 'PDF saved to Google Drive'}\x3C\/h2\x3E${body}
-      \x3Cdiv class="row"\x3E\x3Ca class="btnlink" href="${esc(r.folderUrl || r.url)}" target="_blank" rel="noopener noreferrer"\x3EOpen folder in Drive\x3C\/a\x3E\x3Cbutton data-act="downloadLastPdf"\x3EAlso download to this device\x3C\/button\x3E\x3Cbutton class="pri" data-act="closeModal"\x3EDone\x3C\/button\x3E\x3C\/div\x3E`, { kind: 'info' });
-  }).catch(e => alert('The PDF was NOT saved to Drive: ' + ((e && e.message) || e) + '\n\nNothing was logged. Try again when online, or use \u201CExport PDF\u201D to download it.'));
+      : `\x3Cp\x3E\x3Cb\x3E${esc(r.name)}\x3C\/b\x3E is saved in \x3Ci\x3E${esc(where)}\x3C\/i\x3E.\x3C\/p\x3E\x3Cp class="small" style="color:var(--warn)"\x3EThe PDF is safely in your Drive, but Google only lets this app write into folders it created itself, so it cannot drop it straight into \x3Ci\x3E${esc(r.dest)}\x3C\/i\x3E (\u201C${esc(r.why)}\u201D). Nothing of yours was changed. To finish filing it there: ask your assistant to \u201Ccopy my staged finals into Block Schedules\u201D (it copies the PDF into ${esc(r.dest)}, creating the folder if needed, and never moves or replaces anything), or drag it there yourself in Drive.\x3C\/p\x3E`;
+    openModal(`\x3Ch2\x3E${r.final ? (r.staged ? 'FINAL saved to Drive \u2014 filing into Block Schedules pending' : 'FINAL filed in Block Schedules') : 'PDF saved to Google Drive'}\x3C\/h2\x3E${body}
+      \x3Cdiv class="row"\x3E\x3Ca class="btnlink" href="${esc(r.folderUrl || r.url)}" target="_blank" rel="noopener noreferrer"\x3EOpen folder in Drive\x3C\/a\x3E\x3Cbutton data-act="shareLastPdf"\x3EShare \/ save to phone\u2026\x3C\/button\x3E\x3Cbutton data-act="downloadLastPdf"\x3EAlso download to this device\x3C\/button\x3E\x3Cbutton class="pri" data-act="closeModal"\x3EDone\x3C\/button\x3E\x3C\/div\x3E`, { kind: 'info' });
+  }).catch(e => {
+    LAST_PDF = { bytes, fname: x.fname, t: x.t };
+    openModal(`\x3Ch2\x3EThe PDF was NOT saved to Drive\x3C\/h2\x3E\x3Cp\x3E${esc((e && e.message) || String(e))}\x3C\/p\x3E\x3Cp class="small"\x3ENothing was logged. Try again when you are online, or keep a copy on this phone now:\x3C\/p\x3E
+      \x3Cdiv class="row"\x3E\x3Cbutton class="pri" data-act="shareLastPdf"\x3EShare \/ save to phone\u2026\x3C\/button\x3E\x3Cbutton data-act="downloadLastPdf"\x3EDownload to this device\x3C\/button\x3E\x3Cbutton data-act="closeModal"\x3EClose\x3C\/button\x3E\x3C\/div\x3E`, { kind: 'info' });
+  });
+}
+function shareLastPdf() {
+  if (!LAST_PDF) return;
+  const L = LAST_PDF;
+  try {
+    const f = new File([L.bytes], L.fname, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f], title: L.fname }).then(() => toast('PDF shared')).catch(e => { if (!e || e.name !== 'AbortError') downloadLastPdf(); });
+      return;
+    }
+  } catch (e) { /* fall through to a plain download */ }
+  downloadLastPdf();
 }
 function downloadLastPdf() {
   if (!LAST_PDF) return;
@@ -4134,6 +4150,7 @@ const ACT = {
   printPdf: () => doPrint(),
 
   exportDrive: () => doExportDrive(),
+  shareLastPdf: () => shareLastPdf(),
   downloadLastPdf: () => downloadLastPdf(),
   syncNow: () => SYNC.syncNow(),
   driveDiag: () => SYNC.diag(),
