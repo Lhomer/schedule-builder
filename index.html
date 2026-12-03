@@ -388,7 +388,7 @@ try {
 (function () {
 'use strict';
 
-const APP_VERSION = '1.5.19';
+const APP_VERSION = '1.5.20';
 const LS_KEY = 'pgy3-schedule-builder.v1';
 const LS_SNAP = 'pgy3-schedule-builder.snapshots.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -3338,7 +3338,7 @@ function doExportPdf(returnBytes) {
 
 let LAST_PDF = null;
 function doExportDrive() {
-  if (!SYNC.available) { alert('Saving to Drive works only in the Apps Script web app. Use \u201CExport PDF\u201D to download instead.'); return; }
+  if (!SYNC.available) { alert('Saving to Drive needs a connection to your schedule (paste the access token on the Data tab). Or use \u201CExport PDF\u201D to download instead.'); return; }
   const x = prepareExport(); if (!x) return;
   render();
   const bytes = pdfBytes(x), fi = isFinalT(x.t) ? finalInfo(x.t) : null;
@@ -3551,6 +3551,13 @@ const SYNC = (() => {
       form.submit();
     });
   }
+  const POST_FNS = { sbSave: 1, sbPushSnapshots: 1, sbSavePdf: 1, sbAutofillSources: 1, sbFinalCheck: 1, sbBlockCallSources: 1, sbResidentDirectory: 1, sbEnsureMirrors: 1 };
+  function encField(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    return JSON.stringify(v);
+  }
   function fieldsFor(fn, arg) {
     if (fn === 'sbLoad') return { action: 'state' };
     if (fn === 'sbGetMeta') return { action: 'meta' };
@@ -3560,21 +3567,38 @@ const SYNC = (() => {
       return { action: 'save', stateJson: a.stateJson, baseRev: a.baseRev, deviceId: a.deviceId, deviceLabel: a.deviceLabel, changedAt: a.changedAt, snaps: JSON.stringify(a.snaps || []) };
     }
     if (fn === 'sbPushSnapshots') return { action: 'snaps', snaps: JSON.stringify(arg || []) };
+    if (fn === 'sbAuthStatus') return { action: 'auth' };
+    if (fn === 'sbEnsureMirrors') return { action: 'mirrors' };
+    if (fn === 'sbAutofillSources') {
+      const a = arg || {};
+      return { action: 'autofill', start: a.start, end: a.end, calendars: a.calendars, noMirror: a.noMirror, noFlyins: a.noFlyins };
+    }
+    if (fn === 'sbSavePdf') {
+      const a = arg || {};
+      return { action: 'savePdf', name: a.name, b64: a.b64, final: a.final || '' };
+    }
+    if (fn === 'sbFinalCheck') return { action: 'finalCheck', items: (arg && arg.items) || [] };
+    if (fn === 'sbResidentDirectory') return { action: 'directory' };
+    if (fn === 'sbBlockCallSources') {
+      const a = arg || {};
+      return { action: 'blockCall', number: a.number, start: a.start, end: a.end };
+    }
+    if (fn === 'sbDiag') return { action: 'diag' };
     return null;
   }
   function fetchCall(fn, arg, ms) {
     const fields = Object.assign({}, fieldsFor(fn, arg), { token: getToken() });
-    const isPost = fn === 'sbSave' || fn === 'sbPushSnapshots';
+    const isPost = !!POST_FNS[fn];
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms);
     const opts = { method: isPost ? 'POST' : 'GET', credentials: 'omit', redirect: 'follow', signal: ctrl && ctrl.signal };
     let url = PWA_API;
     if (isPost) {
       opts.headers = { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' };
-      opts.body = new URLSearchParams(Object.keys(fields).map(k => [k, fields[k] == null ? '' : String(fields[k])]));
+      opts.body = new URLSearchParams(Object.keys(fields).map(k => [k, encField(fields[k])]));
     } else {
       const u = new URL(PWA_API);
-      Object.keys(fields).forEach(k => { if (fields[k] != null && fields[k] !== '') u.searchParams.set(k, fields[k]); });
+      Object.keys(fields).forEach(k => { const v = encField(fields[k]); if (v !== '') u.searchParams.set(k, v); });
       url = u.toString();
     }
     return fetch(url, opts).then(r => r.text()).then(text => {
@@ -3585,19 +3609,16 @@ const SYNC = (() => {
     }, e => { clearTimeout(timer); throw e; });
   }
   function fallbackCall(fn, arg, ms) {
-    if (fn === 'sbLoad') return jsonpCall({ action: 'state' }, ms);
-    if (fn === 'sbGetMeta') return jsonpCall({ action: 'meta' }, ms);
-    if (fn === 'sbGetSnapshot') return jsonpCall({ action: 'snapshot', snapId: arg }, ms);
-    if (fn === 'sbSave') {
-      const a = arg || {};
-      return formCall({ action: 'save', stateJson: a.stateJson, baseRev: a.baseRev, deviceId: a.deviceId, deviceLabel: a.deviceLabel, changedAt: a.changedAt, snaps: JSON.stringify(a.snaps || []) }, ms);
-    }
-    if (fn === 'sbPushSnapshots') return formCall({ action: 'snaps', snaps: JSON.stringify(arg || []) }, ms);
-    return Promise.reject(new Error('Unknown API call ' + fn));
+    const fields = fieldsFor(fn, arg);
+    if (!fields) return Promise.reject(new Error('Unknown API call ' + fn));
+    const payload = {};
+    Object.keys(fields).forEach(k => { payload[k] = encField(fields[k]); });
+    if (POST_FNS[fn]) return formCall(payload, ms);
+    return jsonpCall(payload, ms);
   }
   function apiCall(fn, arg, ms) {
     if (!getToken()) return Promise.reject(new Error('Enter the access token on the Data tab to sync'));
-    if (fn === 'sbDiag' || fn === 'sbSavePdf' || fn === 'sbClientLog' || fn === 'sbAuthStatus') return Promise.reject(new Error(fn + ' is only in the Apps Script app'));
+    if (fn === 'sbClientLog') return Promise.resolve({ ok: true });
     if (!fieldsFor(fn, arg)) return Promise.reject(new Error('Unknown API call ' + fn));
     return fetchCall(fn, arg, ms).catch(e => {
       if (e && e.name === 'AbortError') throw e;
