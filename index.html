@@ -10,8 +10,8 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Schedule Builder</title>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d232b;--mut:#5b6573;--line:#d5dae1;--acc:#1f5fbf;--err:#b42318;--warn:#a15c00;--info:#1d4f91;--ok:#17703a;--hd:#eef1f5}
 *{box-sizing:border-box}
@@ -388,7 +388,7 @@ try {
 (function () {
 'use strict';
 
-const APP_VERSION = '1.5.20';
+const APP_VERSION = '1.5.21';
 const LS_KEY = 'pgy3-schedule-builder.v1';
 const LS_SNAP = 'pgy3-schedule-builder.snapshots.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -920,9 +920,76 @@ function migrateWeeks(st) {
   return moved;
 }
 function blockOfDate(d) { return S.blocks.find(b => d >= b.start && d <= b.end); }
-function leavesOn(resId, date, incCancelled) { return S.leaves.filter(l => l.residentId === resId && date >= l.start && date <= l.end && (incCancelled || l.status !== 'cancelled')); }
-function awayOn(date) { return S.leaves.filter(l => l.kind === 'absence' && l.status !== 'cancelled' && date >= l.start && date <= l.end); }
-function offcallOn(date) { return S.leaves.filter(l => l.kind === 'offcall' && l.status !== 'cancelled' && date >= l.start && date <= l.end); }
+
+var LEAVE_MIRROR = { found: false, approved: [], pending: [], withdrawn: [], skipped: [], manual: [], meta: {}, errors: [] };
+function leaveAutoAdded(l) { return !!(l && (l.autofill || l.batch || /medsis/i.test(l.srcLabel || ''))); }
+function leaveKindOf(type) { return /off\s*-?\s*call/i.test(type || '') ? 'offcall' : 'absence'; }
+function leaveTypeOf(type) {
+  const t = String(type || '').toLowerCase();
+  if (/off\s*-?\s*call/.test(t)) return 'Off call'; if (/vacation/.test(t)) return 'Vacation'; if (/professional/.test(t)) return 'Professional leave';
+  if (/winter|holiday/.test(t)) return 'Winter break'; if (/conference/.test(t)) return 'Conference'; if (/lieu/.test(t)) return 'Lieu Day';
+  return (type && String(type).trim()) || 'Other';
+}
+function applyLeaveMirror(payload) {
+  if (payload && typeof payload === 'object') {
+    LEAVE_MIRROR = {
+      found: !!payload.found, approved: payload.approved || [], pending: payload.pending || [],
+      withdrawn: payload.withdrawn || [], skipped: payload.skipped || [], manual: payload.manual || [],
+      meta: payload.meta || {}, errors: payload.errors || [], name: payload.name || '', id: payload.id || '',
+      link: payload.link || '', lastSynced: (payload.meta && payload.meta.last_synced) || payload.last_synced || ''
+    };
+  }
+  return LEAVE_MIRROR;
+}
+function persistableState(o) {
+  o = o || S;
+  if (!o) return o;
+  const copy = Object.assign({}, o);
+  delete copy.leaveMirror;
+  copy.leaves = (o.leaves || []).filter(l => !l.mirror);
+  return copy;
+}
+function leavesAll() {
+  const base = (S && S.leaves) ? S.leaves.filter(l => !l.mirror) : [];
+  const hidden = new Set();
+  for (const w of (LEAVE_MIRROR.withdrawn || [])) {
+    const r = (typeof matchResident === 'function') ? matchResident(w.learner) : null;
+    const rid = w.residentId || (r && r.id);
+    if (!rid) continue;
+    const kind = w.kind || leaveKindOf(w.type);
+    for (const l of base) {
+      if (l.residentId === rid && leaveAutoAdded(l) && l.end >= w.start && l.start <= (w.end || w.start) && (l.kind || 'absence') === kind) hidden.add(l.id);
+    }
+  }
+  const vis = base.filter(l => !hidden.has(l.id));
+  const out = vis.slice();
+  const seenDays = (rid, kind, start, end) => vis.some(l => l.residentId === rid && (l.kind || 'absence') === kind && l.status !== 'cancelled' && l.end >= start && l.start <= end);
+  const addOne = (a, srcNote) => {
+    const r = a.residentId ? ((S.residents || []).find(x => x.id === a.residentId) || null) : ((typeof matchResident === 'function') ? matchResident(a.learner || a.name) : null);
+    if (!r) return;
+    const kind = a.kind || leaveKindOf(a.type);
+    const start = a.start, end = a.end || a.start;
+    if (!start || !end) return;
+    if (seenDays(r.id, kind, start, end)) return; // manual / existing builder leave wins
+    const key = 'medsis|' + [String(a.learner || r.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), start, end, kind].join('|');
+    if (S.afSeen && S.afSeen[key] && !vis.some(l => l.autofill && l.autofill.key === key)) return; // user deleted an auto-added row
+    out.push({
+      id: 'lm_' + (a.id || a.message_id || (r.id + '_' + start + '_' + end)),
+      residentId: r.id, kind, type: leaveTypeOf(a.type), start, end, status: 'approved',
+      srcLabel: a.srcLabel || (srcNote + (a.subject ? ' \u201C' + a.subject + '\u201D' : '') + (a.received ? ' (' + a.received + ')' : '')),
+      srcLink: a.link || a.srcLink || '', checked: (LEAVE_MIRROR.lastSynced || '').slice(0, 10),
+      autofill: { src: 'medsis-mirror', key, msgId: a.id || a.message_id || '' },
+      mirror: true
+    });
+  };
+  for (const a of (LEAVE_MIRROR.approved || [])) addOne(a, 'MedSIS leave mirror');
+  for (const a of (LEAVE_MIRROR.manual || [])) addOne(a, 'MedSIS leave mirror (manual tab)');
+  return out;
+}
+
+function leavesOn(resId, date, incCancelled) { return leavesAll().filter(l => l.residentId === resId && date >= l.start && date <= l.end && (incCancelled || l.status !== 'cancelled')); }
+function awayOn(date) { return leavesAll().filter(l => l.kind === 'absence' && l.status !== 'cancelled' && date >= l.start && date <= l.end); }
+function offcallOn(date) { return leavesAll().filter(l => l.kind === 'offcall' && l.status !== 'cancelled' && date >= l.start && date <= l.end); }
 const leaveMark = l => l.status === 'pending' ? '\u2020' : l.status === 'unverified' ? '*' : '';
 function isWeekend(d) { return (S.rules.weekendDays || [5, 6]).includes(dow(d)) || isHoliday(d); }
 const isRealWeekend = d => (S.rules.weekendDays || [5, 6]).includes(dow(d));
@@ -1003,7 +1070,7 @@ function computeWarnings() {
     }
     if (t.callLike && R.checkAdjacent) {
       const nx = addDays(e.date, 1), pv = addDays(e.date, -1);
-      for (const l of S.leaves) {
+      for (const l of leavesAll()) {
         if (l.residentId !== e.res || l.kind !== 'absence' || l.status === 'cancelled') continue;
         if (l.start === nx) add(l.status === 'approved' ? 'warning' : 'info', 'Adjacent leave', e.date, e.res, [e.owner.id], `${nm} has ${t.short} on ${dLong(e.date)} ${where(e)}, the day before ${leaveDesc(l)}. Depending on shift end time \/ post-call, this may overlap the start of leave. Shift hours are not recorded in this tool \u2014 verify; not reassigned.`);
         if (l.end === pv) add('info', 'Adjacent leave', e.date, e.res, [e.owner.id], `${nm} has ${t.short} on ${dLong(e.date)} ${where(e)}, the first day after ${leaveDesc(l)}.`);
@@ -1048,7 +1115,7 @@ function computeWarnings() {
       const first = byDate[b.start] || [];
       const pb = blockOfDate(addDays(b.start, -1));
       if (!pb && first.some(a => a.residentId)) add('info', 'Boundary', b.start, null, [b.id], `${b.title || b.name} starts ${dLong(b.start)}. The previous block (${b.prevLabel || 'previous block'}) is not loaded, so a call on ${dLong(addDays(b.start, -1))} (post-call on day 1) cannot be checked.`);
-      for (const l of S.leaves) {
+      for (const l of leavesAll()) {
         if (l.status === 'cancelled' || l.end < b.start || l.start > b.end) continue;
         if (l.end > b.end) add('info', 'Boundary', b.end, l.residentId, [b.id], `${rName(l.residentId)}: ${leaveDesc(l)} continues past the end of ${b.title || b.name} (${dLong(b.end)}). Check ${b.nextLabel || 'the next block'}.`);
         if (l.start < b.start) add('info', 'Boundary', b.start, l.residentId, [b.id], `${rName(l.residentId)}: ${leaveDesc(l)} began before ${b.title || b.name} starts (${dLong(b.start)}).`);
@@ -1089,7 +1156,7 @@ function computeWarnings() {
     }
   }
 
-  if (R.checkLeaveMeta) for (const l of S.leaves) {
+  if (R.checkLeaveMeta) for (const l of leavesAll()) {
     if (l.status === 'cancelled') continue;
     if (!isISO(l.start) || !isISO(l.end) || l.end < l.start) add('warning', 'Leave record', l.start || '', l.residentId, ['leave'], `${rName(l.residentId)}: leave record has invalid dates.`);
     else if (!l.srcLink && !l.srcLabel) add('info', 'Leave record', l.start, l.residentId, ['leave'], `${rName(l.residentId)}: ${leaveDesc(l)} has no source recorded.`);
@@ -1258,7 +1325,7 @@ function countsCard(b) {
 }
 function dayEditor(b, d) {
   const T = typeMap(), list = (b.assignments || []).filter(a => a.date === d);
-  const lv = S.leaves.filter(l => l.status !== 'cancelled' && d >= l.start && d <= l.end);
+  const lv = leavesAll().filter(l => l.status !== 'cancelled' && d >= l.start && d <= l.end);
   const ws = WARN.filter(w => w.owners.includes(b.id) && w.date === d);
   openModal(`\x3Ch2\x3E${esc(dLong(d))} \u2014 ${esc(b.title)}\x3C\/h2\x3E
   ${holCtl(d)}
@@ -1344,7 +1411,7 @@ function outOfRangeHtml(w) {
 }
 function weekAwayText(w, rid) {
   const s = w.start, e = weekEnd(w), parts = [];
-  for (const l of S.leaves.filter(l => l.residentId === rid && l.status !== 'cancelled' && l.end >= s && l.start <= e).sort((a, b) => a.kind.localeCompare(b.kind) || a.start.localeCompare(b.start))) {
+  for (const l of leavesAll().filter(l => l.residentId === rid && l.status !== 'cancelled' && l.end >= s && l.start <= e).sort((a, b) => a.kind.localeCompare(b.kind) || a.start.localeCompare(b.start))) {
     const a = l.start < s ? s : l.start, b = l.end > e ? e : l.end;
     const r = a === b ? dShort(a) : (pd(a).getUTCMonth() === pd(b).getUTCMonth() ? `${dShort(a)}-${pd(b).getUTCDate()}` : `${dShort(a)}-${dShort(b)}`);
     parts.push((l.kind === 'offcall' ? 'Off call ' : '') + r + leaveMark(l));
@@ -1363,7 +1430,7 @@ function weekCellEditor(w, d, filt) {
 }
 
 function viewLeave() {
-  const rows = S.leaves.slice().sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  const rows = leavesAll().slice().sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   return `\x3Cdiv class="card"\x3E\x3Ch2\x3ELeave \x26 off-call constraints\x3C\/h2\x3E\x3Cp class="small mut"\x3ERecord dates, type, status and a source link \u2014 no private reasons. \u201CFull-day absence\u201D blocks all assignments; \u201COff call\u201D only flags call\/backup assignments (clinical work is allowed). Approved = conflict if overlapped; pending stays tentative; unverified = roster-only \/ not yet confirmed. Your approval intent here is not formal MedSIS approval.\x3C\/p\x3E
   \x3Cdiv class="calwrap"\x3E\x3Ctable class="grid tbl-edit"\x3E\x3Cthead\x3E\x3Ctr\x3E\x3Cth style="width:150px"\x3EResident\x3C\/th\x3E\x3Cth style="width:130px"\x3EKind\x3C\/th\x3E\x3Cth style="width:130px"\x3EType\x3C\/th\x3E\x3Cth style="width:130px"\x3EStart\x3C\/th\x3E\x3Cth style="width:130px"\x3EEnd\x3C\/th\x3E\x3Cth style="width:110px"\x3EStatus\x3C\/th\x3E\x3Cth\x3ESource (label)\x3C\/th\x3E\x3Cth style="width:150px"\x3ESource link\x3C\/th\x3E\x3Cth style="width:110px"\x3ELast checked\x3C\/th\x3E\x3Cth style="width:130px"\x3E\x3C\/th\x3E\x3C\/tr\x3E\x3C\/thead\x3E\x3Ctbody\x3E
   ${rows.map(l => `\x3Ctr\x3E\x3Ctd\x3E\x3Cselect data-edit="leaves|${l.id}|residentId"\x3E${resOptions(l.residentId, '\u2014 choose \u2014')}\x3C\/select\x3E\x3C\/td\x3E\x3Ctd\x3E\x3Cselect data-edit="leaves|${l.id}|kind"\x3E${opt('absence', 'Full-day absence', l.kind)}${opt('offcall', 'Off call only', l.kind)}\x3C\/select\x3E\x3C\/td\x3E
@@ -1984,7 +2051,7 @@ function afPlan(w, src) {
     if (fresh && Object.keys(fresh.values).length) { newRows.push(fresh); changes.unshift({ k: 'trow', wid: w.id, id: fresh.id, after: fresh }); }
   }
 
-  const reqs = ((src.email && src.email.requests) || []).slice().sort((a, b) => (a.receivedMs || 0) - (b.receivedMs || 0));
+  const reqs = ((src.email && src.email.requests) || []).concat((src.leave && src.leave.approved) || []).concat((src.leave && src.leave.pending) || []).concat((src.leave && src.leave.withdrawn) || []).slice().sort((a, b) => (a.receivedMs || 0) - (b.receivedMs || 0));
   const dec = new Map();
   for (const q of reqs.filter(q => q.format === 'decision')) dec.set([afNorm(q.learner), q.start, q.end, medsisKind(q.type)].join('|'), q);
   const decidedLSE = new Set([...dec.values()].map(q => [afNorm(q.learner), q.start, q.end].join('|')));
@@ -1999,10 +2066,10 @@ function afPlan(w, src) {
     if (!/^approved$/i.test(q.status)) { R.withdrawn.push({ learner: q.learner, start: q.start, end: q.end, type: q.type, status: q.status, link: q.link }); continue; }
     const r = matchResident(q.learner);
     if (!r) { if (!R.notOnRoster.some(x => x.learner === q.learner && x.start === q.start)) R.notOnRoster.push({ learner: q.learner, program: q.program, location: q.location, start: q.start, end: q.end, type: q.type, link: q.link }); continue; }
-    const mine = S.leaves.find(l => l.autofill && l.autofill.key === key);
+    const mine = leavesAll().find(l => l.autofill && l.autofill.key === key);
     if (!mine && seen[key]) { R.leaveUserDeleted.push({ rid: r.id, start: q.start, end: q.end, type: q.type }); continue; }
     if (mine) { if (mine.status === 'cancelled') R.leaveDiff.push({ lid: mine.id, rid: r.id, why: `you set this MedSIS record to cancelled; the latest MedSIS email says Approved`, q, srcLabel, kind, canVerify: false }); else R.leaveSame.push({ rid: r.id, start: q.start, end: q.end, type: q.type, how: 'already added from this email' }); continue; }
-    const over = S.leaves.concat(newLeaves).filter(l => l.residentId === r.id && l.kind === kind && l.end >= q.start && l.start <= q.end);
+    const over = leavesAll().concat(newLeaves).filter(l => l.residentId === r.id && l.kind === kind && l.end >= q.start && l.start <= q.end);
     const cancelled = over.filter(l => l.status === 'cancelled'), live = over.filter(l => l.status !== 'cancelled');
     for (const l of cancelled) R.leaveDiff.push({ lid: l.id, rid: r.id, why: `your record ${l.type} ${spanText(l.start, l.end)} is marked cancelled; MedSIS says Approved ${q.type} ${spanText(q.start, q.end)}`, q, srcLabel, kind, canVerify: false });
     for (const l of live) {
@@ -2677,7 +2744,7 @@ function cgRole(r, b) {
 }
 
 const CG_DEAD = /cancel|declin|denied|reject/i;
-function cgLeaveOn(rid, d) { return (S.leaves || []).find(l => l.residentId === rid && !CG_DEAD.test(l.status || '') && isISO(l.start) && d >= l.start && d <= (l.end || l.start)) || null; }
+function cgLeaveOn(rid, d) { return leavesAll().find(l => l.residentId === rid && !CG_DEAD.test(l.status || '') && isISO(l.start) && d >= l.start && d <= (l.end || l.start)) || null; }
 const cgIsAbsence = l => l && l.kind !== 'offcall';
 function cgWeekendKey(d) { const w = dow(d); return w === 6 ? addDays(d, -1) : d; }
 
@@ -2852,7 +2919,7 @@ function cgCalHtml(b, g) {
   }
   return h + '\x3C\/tbody\x3E\x3C\/table\x3E';
 }
-function cgLeaveList(d) { const ls = (S.leaves || []).filter(l => !CG_DEAD.test(l.status || '') && isISO(l.start) && d >= l.start && d <= (l.end || l.start)); return ls.map(l => `${l.kind === 'offcall' ? 'Off call' : 'Away'}: ${rName(l.residentId)}`).join(' \u00B7 '); }
+function cgLeaveList(d) { const ls = leavesAll().filter(l => !CG_DEAD.test(l.status || '') && isISO(l.start) && d >= l.start && d <= (l.end || l.start)); return ls.map(l => `${l.kind === 'offcall' ? 'Off call' : 'Away'}: ${rName(l.residentId)}`).join(' \u00B7 '); }
 function cgWkHtml(g) {
   const nm = id => { const r = S.residents.find(x => x.id === id); return r ? r.short || r.name : '\u2014'; };
   const ws = (g.weekends || []).filter(w => w.friP || w.satP || w.sunP); if (!ws.length) return '';
@@ -2878,7 +2945,7 @@ function cgShow() {
   \x3Cdetails class="small" style="margin-top:6px"\x3E\x3Csummary\x3ERules used (edit under Roster \x26 settings \u2192 Call auto-fill rules)\x3C\/summary\x3E\x3Cul\x3E${cgRulesList(g.cfg, site).map(x => `\x3Cli\x3E${esc(x)}\x3C\/li\x3E`).join('')}\x3C\/ul\x3E\x3Cp\x3ELeave used: ${esc(cgLeaveSummary(b) || 'none recorded for this block \u2014 add approved leave under Leave first')}\x3C\/p\x3E\x3C\/details\x3E\x3C\/div\x3E
   \x3Cdiv class="row" style="justify-content:flex-end;margin-top:8px"\x3E\x3Cspan class="small mut" style="margin-right:auto"\x3EOption ${P.seed}. Accept adds ${nNew} cell(s); \u201CUndo last change\u201D removes them again.\x3C\/span\x3E\x3Cbutton data-act="closeModal"\x3ECancel\x3C\/button\x3E\x3Cbutton data-act="cgRegen"\x3ERegenerate\x3C\/button\x3E\x3Cbutton class="pri" data-act="cgAccept"${nNew ? '' : ' disabled'}\x3EAccept into ${esc(b.name)}\x3C\/button\x3E\x3C\/div\x3E`, { kind: 'cgprev' });
 }
-function cgLeaveSummary(b) { return (S.leaves || []).filter(l => !CG_DEAD.test(l.status || '') && isISO(l.start) && l.start <= b.end && (l.end || l.start) >= b.start).map(l => `${rName(l.residentId)} ${l.kind === 'offcall' ? 'off call' : (l.type || 'away')} ${spanText(l.start, l.end || l.start)} (${l.status})`).join('; '); }
+function cgLeaveSummary(b) { return leavesAll().filter(l => !CG_DEAD.test(l.status || '') && isISO(l.start) && l.start <= b.end && (l.end || l.start) >= b.start).map(l => `${rName(l.residentId)} ${l.kind === 'offcall' ? 'off call' : (l.type || 'away')} ${spanText(l.start, l.end || l.start)} (${l.status})`).join('; '); }
 function cgAccept() {
   const P = CG_PREV, b = P && S.blocks.find(x => x.id === P.bid); if (!b) return;
   const PRIM = ['call', 'flyin', 'nightcall'], ex = activeOf(b.assignments);
@@ -3003,12 +3070,12 @@ function covStaffOf(rid, s, e) {
   return ids;
 }
 function covLeaveOf(o) {
-  if (o.lid) return S.leaves.find(l => l.id === o.lid) || null;
-  const xs = S.leaves.filter(l => l.residentId === o.rid && l.kind === 'absence' && l.status !== 'cancelled' && (!o.d || (o.d >= l.start && o.d <= l.end)) && (!o.ws || (l.end >= o.ws && l.start <= o.we)));
+  if (o.lid) return leavesAll().find(l => l.id === o.lid) || null;
+  const xs = leavesAll().filter(l => l.residentId === o.rid && l.kind === 'absence' && l.status !== 'cancelled' && (!o.d || (o.d >= l.start && o.d <= l.end)) && (!o.ws || (l.end >= o.ws && l.start <= o.we)));
   return xs[0] || null;
 }
 
-function covAbsIn(rid, s, e) { return S.leaves.filter(l => l.residentId === rid && l.kind === 'absence' && l.status !== 'cancelled' && l.end >= s && l.start <= e).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0); }
+function covAbsIn(rid, s, e) { return leavesAll().filter(l => l.residentId === rid && l.kind === 'absence' && l.status !== 'cancelled' && l.end >= s && l.start <= e).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0); }
 function covDialog(o) {
   const l = covLeaveOf(o); if (!l) { toast('No away record found for that resident and date'); return; }
   const ws = o.ws || (MODAL && MODAL.kind === 'cov2' && MODAL.ws) || '', we = o.we || (MODAL && MODAL.kind === 'cov2' && MODAL.we) || '';
@@ -3017,7 +3084,7 @@ function covDialog(o) {
   const s = (MODAL && MODAL.kind === 'cov2' && MODAL.lid === l.id && MODAL.s) || (cv ? cv.start : l.start), e = (MODAL && MODAL.kind === 'cov2' && MODAL.lid === l.id && MODAL.e) || (cv ? cv.end : l.end);
   const staff = covStaffOf(rid, s, e).concat(Object.keys((cv && cv.staff) || {})).filter((x, i, a) => a.indexOf(x) === i);
   const sv = svcMap(), cands = S.residents.filter(r => r.id !== rid && r.active !== false && onRoster(r, s, e, (blockOfDate(s) || {}).site));
-  const awayTxt = r => { const xs = S.leaves.filter(x => x.residentId === r.id && x.kind === 'absence' && x.status !== 'cancelled' && x.end >= s && x.start <= e); return xs.length ? ' \u2014 away ' + xs.map(x => covShort(x.start < s ? s : x.start, x.end > e ? e : x.end)).join(', ') : ''; };
+  const awayTxt = r => { const xs = leavesAll().filter(x => x.residentId === r.id && x.kind === 'absence' && x.status !== 'cancelled' && x.end >= s && x.start <= e); return xs.length ? ' \u2014 away ' + xs.map(x => covShort(x.start < s ? s : x.start, x.end > e ? e : x.end)).join(', ') : ''; };
   const ropts = sel => opt('', '\u2014 nobody (leave as is) \u2014', sel) + cands.map(r => opt(r.id, `${r.short || r.name} (${r.level || ''})${awayTxt(r)}`, sel)).join('');
   const allSel = staff.length && staff.every(x => cv && cv.staff[x] && cv.staff[x] === cv.staff[staff[0]]) ? cv.staff[staff[0]] : '';
   const perSel = sibs.length > 1 ? `\x3Cdiv class="row"\x3E\x3Clabel\x3EAway period \x3Cselect id="cvLeave" data-chg="cvLeave"\x3E${sibs.map(x => { const c = (S.covers || []).find(k => k.leaveId === x.id); return opt(x.id, `${covShort(x.start, x.end)} \u2014 ${x.type || 'Away'}${c ? ' (covered: ' + [...new Set(Object.values(c.staff))].map(r => rName(r)).join(', ') + ')' : ''}`, l.id); }).join('')}\x3C\/select\x3E\x3C\/label\x3E\x3Cspan class="small mut"\x3E${esc(rName(rid))} has ${sibs.length} away periods this week \u2014 pick one; each has its own coverage.\x3C\/span\x3E\x3C\/div\x3E` : '';
@@ -3185,7 +3252,7 @@ function buildPages(t, P, fname) {
   }
   return pages.map((p, i) => pageWrap(p, fin ? null : `${fname.replace(/\.pdf$/, '')} \u00B7 page ${i + 1}\/${pages.length}`)).join('');
 }
-function usedMarks(dates) { const u = { pend: false, unv: false }; for (const l of S.leaves) if (l.status !== 'cancelled' && dates.some(d => d >= l.start && d <= l.end)) { if (l.status === 'pending') u.pend = true; if (l.status === 'unverified') u.unv = true; } return u; }
+function usedMarks(dates) { const u = { pend: false, unv: false }; for (const l of leavesAll()) if (l.status !== 'cancelled' && dates.some(d => d >= l.start && d <= l.end)) { if (l.status === 'pending') u.pend = true; if (l.status === 'unverified') u.unv = true; } return u; }
 function printBlock(t, P) {
 
   const b = t.o, wk = calWeeks(b), C = blockCounts(b); P = Object.assign({}, P, { counts: false });
@@ -3462,7 +3529,7 @@ const SYNC = (() => {
   const pendingSnaps = [];
   { const arr = rd(LS_SNAP, []); for (const id of st.pendingSnapIds || []) { const e = arr.find(x => x.id === id); if (e) pendingSnaps.push(e); } }
 
-  function contentHash(o) { if (!o) return ''; const { ui, updated, ...rest } = o; const j = JSON.stringify(rest); return hashStr(j) + '.' + j.length; }
+  function contentHash(o) { if (!o) return ''; const p = persistableState(o); const { ui, updated, ...rest } = p; const j = JSON.stringify(rest); return hashStr(j) + '.' + j.length; }
   const dirty = () => !!S && contentHash(S) !== st.syncedHash;
   const pad = n => String(n).padStart(2, '0');
   const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -3687,7 +3754,7 @@ const SYNC = (() => {
     const isDirty = dirty();
     if (!isDirty && !pendingSnaps.length) { showSynced(); return; }
     inflight = true;
-    const json = JSON.stringify(S), h = contentHash(S), snaps = pendingSnaps.slice(0, 15);
+    const json = JSON.stringify(persistableState(S)), h = contentHash(S), snaps = pendingSnaps.slice(0, 15);
     if (isDirty) setStatus('saving', 'Saving\u2026');
     const late = r => { inflight = false; if (r && r.meta && Number(r.meta.rev) > Number(st.rev)) { st.rev = Number(r.meta.rev); st.lastMeta = r.meta; if (contentHash(S) === h) { st.syncedHash = h; st.lastSyncAt = Date.now(); showSynced(); } persist(); } };
     const p = isDirty
@@ -3742,6 +3809,7 @@ const SYNC = (() => {
       if (pristine) toast('Block 5 draft imported from source files (marked as imported)');
       st.rev = 0; st.syncedHash = ''; persist(); push(); return;
     }
+    if (r.leaveMirror) applyLeaveMirror(r.leaveMirror);
     const srvObj = JSON.parse(r.state), sh = contentHash(srvObj), lh = contentHash(S);
     const who = `rev${meta.rev}, saved ${meta.at || dt(meta.savedAt)} on ${meta.deviceLabel || '?'}`;
     if (pristine) { adopt(srvObj, meta, false); toast('Loaded your schedule from Drive (' + who + ')'); return; }
@@ -3776,11 +3844,18 @@ const SYNC = (() => {
     call('sbGetMeta').then(r => {
       const m = r.meta;
       if (!m) { st.syncedHash = ''; persist(); push(); return; }
-      if (Number(m.rev) === Number(st.rev)) { if (phase === 'offline' || phase === 'error') showSynced(); return; }
+      if (Number(m.rev) === Number(st.rev)) {
+        const stamp = (m.leave && m.leave.last_synced) || (r.leaveMirror && (r.leaveMirror.last_synced || (r.leaveMirror.meta && r.leaveMirror.meta.last_synced))) || '';
+        if (stamp && stamp !== (LEAVE_MIRROR.lastSynced || '') && available) {
+          return call('sbLeaveMirror').then(lr => { applyLeaveMirror(lr.leaveMirror || lr); if (typeof render === 'function') render(); if (phase === 'offline' || phase === 'error') showSynced(); });
+        }
+        if (phase === 'offline' || phase === 'error') showSynced(); return;
+      }
       if (dirty()) { push(); return; }
       return call('sbLoad').then(full => {
         if (dirty() || !full.meta) { push(); return; }
         serverSnaps = full.snaps; links = full.links || links;
+        if (full.leaveMirror) applyLeaveMirror(full.leaveMirror);
         const obj = JSON.parse(full.state);
         if (contentHash(obj) !== contentHash(S)) snapshot(`this device\u2019s previous copy (before loading Drive rev${full.meta.rev})`, JSON.stringify(S), { kind: 'auto' });
         adopt(obj, full.meta, true);
@@ -3968,7 +4043,16 @@ const ACT = {
   trowDel: el => { const w = curWeek(); if (!confirm('Delete this text row?')) return; w.textRows = w.textRows.filter(r => r.id !== el.dataset.id); commit(); },
   bumpRev: el => { const o = COLL[el.dataset.k]().find(x => x.id === el.dataset.id); o.rev = (Number(o.rev) || 1) + 1; commit('Revision is now rev' + o.rev); },
   leaveAdd: () => { S.leaves.push({ id: uid('l'), residentId: (S.residents[0] || {}).id || '', kind: 'absence', type: 'Vacation', start: todayISO(), end: todayISO(), status: 'unverified', srcLabel: '', srcLink: '', checked: todayISO() }); commit('Constraint added \u2014 set resident, dates and status'); },
-  leaveDel: el => { if (!confirm('Delete this constraint? (Tip: set status \u201Ccancelled\u201D to keep history.)')) return; S.leaves = S.leaves.filter(l => l.id !== el.dataset.id); commit(); },
+  leaveDel: el => {
+    const id = el.dataset.id, cur = leavesAll().find(l => l.id === id);
+    if (cur && cur.mirror) {
+      if (!confirm('Hide this MedSIS-mirror leave on this device\u2019s schedule? It will stay in the mirror until MedSIS changes; this only stops it showing until you clear the hide.')) return;
+      if (cur.autofill && cur.autofill.key) S.afSeen = Object.assign({}, S.afSeen || {}, { [cur.autofill.key]: true });
+      commit(); return;
+    }
+    if (!confirm('Delete this constraint? (Tip: set status \u201Ccancelled\u201D to keep history.)')) return;
+    S.leaves = S.leaves.filter(l => l.id !== id); commit();
+  },
   resAdd: () => { S.residents.push({ id: uid('r'), name: 'New resident', short: '', level: '', coverage: '', pager: '', chief: false, active: true, fair: true }); commit(); },
   resDel: el => {
     const id = el.dataset.id, used = S.blocks.some(b => b.assignments.some(a => a.residentId === id)) || S.weeks.some(w => w.entries.some(a => a.residentId === id)) || S.leaves.some(l => l.residentId === id);
